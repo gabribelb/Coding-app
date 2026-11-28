@@ -22,10 +22,24 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build
+      - name: Find project
+        id: find
         run: |
-          # works whether the project is at the repo root or inside an AIAppBuilder/ folder
-          if [ ! -f settings.gradle.kts ] && [ -d AIAppBuilder ]; then cd AIAppBuilder; fi
+          # If the zip itself was uploaded, extract it
+          ZIP=$(find . -name '*.zip' -not -path './.git/*' | head -1)
+          if [ -n "$ZIP" ]; then unzip -q -o "$ZIP" -d _unzipped; fi
+          SETTINGS=$(find . -name settings.gradle.kts -not -path './.git/*' | head -1)
+          if [ -z "$SETTINGS" ]; then
+            echo "::error::No settings.gradle.kts found. Files in the repo:"
+            find . -not -path './.git/*' | head -100
+            exit 1
+          fi
+          echo "dir=$(dirname "$SETTINGS")" >> "$GITHUB_OUTPUT"
+          echo "Project found in $(dirname "$SETTINGS")"
+
+      - name: Build
+        working-directory: ${{ steps.find.outputs.dir }}
+        run: |
           gradle :app:assembleDebug --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/AIAppBuilder.apk"
 
